@@ -41,6 +41,6 @@ npm run preview    # serve the build on :4173
 
 React · TypeScript · Vite · vite-plugin-pwa · Web Audio API · kokoro-js
 
-## 📄 License
+---
 
-MIT — 73 de KQ4CIN
+73 de KQ4CIN
