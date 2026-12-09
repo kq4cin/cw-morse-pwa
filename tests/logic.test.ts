@@ -7,6 +7,7 @@ import { StraightKeyer, type ToneSink } from '../src/keyer/StraightKeyer';
 import { vigenereDecrypt, vigenereEncrypt } from '../src/morse/cipher';
 import { MORSE, tokenize } from '../src/morse/code';
 import { scoreCopy } from '../src/morse/scoring';
+import { continueLessonId, DEFAULT_SETTINGS, nextUnlockedLessonId, type AppState } from '../src/state/store';
 import { ditMs, farnsworthTiming } from '../src/morse/timing';
 
 // ---- Deterministic virtual clock for setTimeout + performance.now ----
@@ -188,5 +189,29 @@ describe('curriculum', () => {
     for (const m of MODULES.filter((x) => x.id >= 1 && x.id <= 6)) {
       for (const l of m.lessons) assert.ok(l.newChars.length <= 4, `${l.id} introduces ${l.newChars.length}`);
     }
+  });
+});
+
+describe('progression', () => {
+  const done = { copyBest: 90, sendBest: 90, copyPassed: true, sendPassed: true, completed: true };
+  const stateWith = (ids: string[], unlockAll = false): AppState => ({
+    settings: { ...DEFAULT_SETTINGS, unlockAll },
+    progress: Object.fromEntries(ids.map((id) => [id, done])),
+    history: [],
+  });
+
+  test('continue points at the first uncleared unlocked lesson', () => {
+    assert.equal(continueLessonId(stateWith([])), '0-1');
+    assert.equal(continueLessonId(stateWith(['0-1'])), '0-2');
+    const mod0 = MODULES[0].lessons.map((l) => l.id);
+    assert.equal(continueLessonId(stateWith(mod0)), MODULES[1].lessons[0].id);
+    assert.equal(continueLessonId(stateWith(ALL_LESSONS.map((l) => l.id))), null);
+  });
+
+  test('next lesson is offered only once it is unlocked', () => {
+    assert.equal(nextUnlockedLessonId(stateWith([]), '0-1'), null);
+    assert.equal(nextUnlockedLessonId(stateWith(['0-1']), '0-1'), '0-2');
+    assert.equal(nextUnlockedLessonId(stateWith([], true), '0-1'), '0-2');
+    assert.equal(nextUnlockedLessonId(stateWith([], true), ALL_LESSONS.at(-1)!.id), null);
   });
 });

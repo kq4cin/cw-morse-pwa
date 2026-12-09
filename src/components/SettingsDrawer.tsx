@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { CHARACTERS, CHARACTER_IDS, KOKORO_VOICES } from '../data/characters';
 import { ALL_LESSONS } from '../data/curriculum';
@@ -48,13 +48,26 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const up = store.updateSettings;
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Settings">
+      <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Settings" role="dialog" aria-modal="true">
         <header className="drawer__head">
           <strong>FIELD SETTINGS</strong>
-          <button type="button" className="chip" onClick={onClose}>
-            ✕ CLOSE
+          <button type="button" className="chip" onClick={onClose} autoFocus>
+            ✕ DONE
           </button>
         </header>
 

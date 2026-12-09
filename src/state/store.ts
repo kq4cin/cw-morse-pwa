@@ -166,3 +166,28 @@ export function isLessonUnlocked(s: AppState, moduleId: number, lessonIndex: num
   const m = MODULES.find((x) => x.id === moduleId)!;
   return !!s.progress[m.lessons[lessonIndex - 1].id]?.completed;
 }
+
+export function isLessonIdUnlocked(s: AppState, lessonId: string): boolean {
+  for (const m of MODULES) {
+    const i = m.lessons.findIndex((l) => l.id === lessonId);
+    if (i >= 0) return isLessonUnlocked(s, m.id, i);
+  }
+  return false;
+}
+
+/** The lesson a trainee should pick up next: the first unlocked lesson not yet cleared. */
+export function continueLessonId(s: AppState): string | null {
+  for (const m of MODULES) {
+    for (let i = 0; i < m.lessons.length; i++) {
+      if (!s.progress[m.lessons[i].id]?.completed && isLessonUnlocked(s, m.id, i)) return m.lessons[i].id;
+    }
+  }
+  return null;
+}
+
+/** The lesson after `lessonId` in curriculum order, if the trainee may open it. */
+export function nextUnlockedLessonId(s: AppState, lessonId: string): string | null {
+  const all = MODULES.flatMap((m) => m.lessons);
+  const next = all[all.findIndex((l) => l.id === lessonId) + 1];
+  return next && isLessonIdUnlocked(s, next.id) ? next.id : null;
+}

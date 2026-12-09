@@ -8,15 +8,19 @@ import { farnsworthTiming } from '../morse/timing';
 import { store, useAppState } from '../state/store';
 import { tts } from '../tts/TtsManager';
 import { RefChart } from './RefChart';
+import { RoundSummary, type LessonNav } from './RoundSummary';
 import { ScoreDiff } from './ScoreDiff';
 
 interface Props {
   lesson: Lesson;
   exam: boolean;
   onSwitchToSend: () => void;
+  nav: LessonNav;
 }
 
-export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
+const finePointer = () => window.matchMedia?.('(pointer: fine)').matches ?? true;
+
+export function CopyDrill({ lesson, exam, onSwitchToSend, nav }: Props) {
   const settings = useAppState((s) => s.settings);
   const [round, setRound] = useState(() => buildCopyRound(lesson));
   const [idx, setIdx] = useState(0);
@@ -29,6 +33,7 @@ export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
   const [finished, setFinished] = useState<number | null>(null);
   const handle = useRef<PlaybackHandle | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const item = round[idx];
   const timing = useMemo(() => farnsworthTiming(settings.charWpm, settings.effWpm), [settings.charWpm, settings.effWpm]);
@@ -39,6 +44,10 @@ export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
   );
 
   useEffect(() => () => handle.current?.stop(), []);
+
+  useEffect(() => {
+    if (result) resultRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [result]);
 
   const play = () => {
     if (!item || !canReplay) return;
@@ -78,7 +87,8 @@ export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
     setAnswer('');
     setPlays(0);
     setResult(null);
-    inputRef.current?.focus();
+    // Focusing on touch devices pops the on-screen keyboard over the letter pad.
+    if (finePointer()) inputRef.current?.focus();
   };
 
   const restart = () => {
@@ -98,19 +108,14 @@ export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
 
   if (finished !== null) {
     return (
-      <div className="panel summary">
-        <h3>COPY ROUND COMPLETE</h3>
-        <div className={`summary__score ${finished >= PASS_MARK ? 'good' : 'bad'}`}>{finished}%</div>
-        <p>{finished >= PASS_MARK ? 'PASSED — copy qualified.' : `Need ${PASS_MARK}% to qualify.`}</p>
-        <div className="row">
-          <button type="button" onClick={restart}>
-            ↻ NEW ROUND
-          </button>
-          <button type="button" className="primary" onClick={onSwitchToSend}>
-            SEND DRILL ▶
-          </button>
-        </div>
-      </div>
+      <RoundSummary
+        lessonId={lesson.id}
+        mode="copy"
+        score={finished}
+        onRetry={restart}
+        onSwitchMode={onSwitchToSend}
+        nav={nav}
+      />
     );
   }
 
@@ -204,7 +209,7 @@ export function CopyDrill({ lesson, exam, onSwitchToSend }: Props) {
       )}
 
       {result && (
-        <div className="panel">
+        <div className="panel result" ref={resultRef}>
           <ScoreDiff result={result} />
           <div className="answer">
             <div>

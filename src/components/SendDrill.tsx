@@ -10,15 +10,17 @@ import { store, useAppState } from '../state/store';
 import { tts } from '../tts/TtsManager';
 import { KeyerPanel } from './KeyerPanel';
 import { RefChart } from './RefChart';
+import { RoundSummary, type LessonNav } from './RoundSummary';
 import { ScoreDiff } from './ScoreDiff';
 
 interface Props {
   lesson: Lesson;
   exam: boolean;
   onSwitchToCopy: () => void;
+  nav: LessonNav;
 }
 
-export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
+export function SendDrill({ lesson, exam, onSwitchToCopy, nav }: Props) {
   const settings = useAppState((s) => s.settings);
   const round = useMemo(() => buildSendRound(lesson), [lesson]);
   const [idx, setIdx] = useState(0);
@@ -30,6 +32,7 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
   const [chart, setChart] = useState(false);
   const [finished, setFinished] = useState<number | null>(null);
   const handle = useRef<PlaybackHandle | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const item = round[idx];
   const targetHidden = (!!item?.prompt || !!item?.cipher) && !hint;
@@ -58,6 +61,10 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
 
   useEffect(() => () => handle.current?.stop(), []);
 
+  useEffect(() => {
+    if (result) resultRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [result]);
+
   const next = () => {
     if (idx + 1 >= round.length) {
       const avg = Math.round(scores.reduce((a, b) => a + b, 0) / Math.max(1, scores.length));
@@ -85,6 +92,7 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
     setSent('');
     setScores([]);
     setHint(false);
+    setWorksheet(false);
     setFinished(null);
     keyer.clear();
   };
@@ -96,19 +104,14 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
 
   if (finished !== null) {
     return (
-      <div className="panel summary">
-        <h3>SEND ROUND COMPLETE</h3>
-        <div className={`summary__score ${finished >= PASS_MARK ? 'good' : 'bad'}`}>{finished}%</div>
-        <p>{finished >= PASS_MARK ? 'PASSED — transmit qualified.' : `Need ${PASS_MARK}% to qualify.`}</p>
-        <div className="row">
-          <button type="button" onClick={restart}>
-            ↻ AGAIN
-          </button>
-          <button type="button" onClick={onSwitchToCopy}>
-            ◀ COPY DRILL
-          </button>
-        </div>
-      </div>
+      <RoundSummary
+        lessonId={lesson.id}
+        mode="send"
+        score={finished}
+        onRetry={restart}
+        onSwitchMode={onSwitchToCopy}
+        nav={nav}
+      />
     );
   }
 
@@ -180,7 +183,7 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
         </div>
 
         {result && (
-          <div className="panel">
+          <div className="panel result" ref={resultRef}>
             <ScoreDiff result={result} />
             <div className="answer">
               <div>
@@ -198,7 +201,11 @@ export function SendDrill({ lesson, exam, onSwitchToCopy }: Props) {
         )}
       </div>
 
-      <KeyerPanel keyer={keyer} onTransmit={transmit} />
+      <KeyerPanel
+        keyer={keyer}
+        onTransmit={transmit}
+        transmitLabel={result ? (idx + 1 >= round.length ? 'FINISH ▶' : 'NEXT ▶') : undefined}
+      />
     </div>
   );
 }

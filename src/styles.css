@@ -65,6 +65,19 @@ button {
   letter-spacing: 0.04em;
   min-height: 44px;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button:not(:disabled):not(.pad):active {
+  filter: brightness(1.25);
+  transform: translateY(1px);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--fg-strong);
+  outline-offset: 2px;
 }
 
 button:disabled {
@@ -153,6 +166,7 @@ button.on,
 
 .app {
   min-height: 100dvh;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   max-width: 760px;
@@ -182,6 +196,9 @@ button.on,
   align-items: center;
   gap: 0.45rem;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  min-height: 40px;
 }
 
 .brand small {
@@ -195,6 +212,7 @@ button.on,
   border-radius: 50%;
   background: var(--fg);
   box-shadow: var(--glow);
+  flex: none;
 }
 
 .brand__led[data-online='false'] {
@@ -206,6 +224,7 @@ button.on,
   display: flex;
   gap: 0.3rem;
   align-items: center;
+  flex: none;
 }
 
 .icon {
@@ -220,6 +239,10 @@ button.on,
   min-height: 32px;
   border-radius: 4px;
   white-space: nowrap;
+}
+
+.narrow-only {
+  display: none;
 }
 
 .badge:disabled {
@@ -251,6 +274,7 @@ button.on,
 
 .install {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: center;
@@ -290,8 +314,36 @@ button.on,
   margin-bottom: 0.7rem;
 }
 
-.hero button {
+.hero__actions {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hero__actions button {
   width: 100%;
+}
+
+.hero__go {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: 56px;
+}
+
+.hero__go small {
+  font-weight: 400;
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.hero__cleared {
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 0.4rem 0;
 }
 
 .stats {
@@ -301,13 +353,16 @@ button.on,
   margin-bottom: 0.7rem;
 }
 
-.stats > div {
+.stats > div,
+.stats__btn {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 0.4rem;
   text-align: center;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  background: transparent;
 }
 
 .stats b {
@@ -358,6 +413,14 @@ button.on,
   font-size: 0.75rem;
 }
 
+.module__lock {
+  margin: 0 0 0.5rem;
+}
+
+.home__foot {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+}
+
 .module__summary {
   margin: 0.3rem 0 0.5rem;
   font-size: 0.82rem;
@@ -395,6 +458,11 @@ button.on,
   text-align: left;
 }
 
+.lessons button.lessons__next {
+  border-color: var(--fg);
+  box-shadow: var(--glow);
+}
+
 .lessons__id {
   color: var(--dim);
   font-size: 0.75rem;
@@ -403,6 +471,7 @@ button.on,
 
 .lessons__title {
   flex: 1;
+  min-width: 0;
 }
 
 .lessons__title em {
@@ -442,9 +511,44 @@ button.on,
 
 .lesson__title {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.lesson--copy {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+}
+
+.lesson--send {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cleared {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border: 1px solid var(--good);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cleared .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  line-height: 26px;
 }
 
 .lesson__title .dim {
@@ -467,9 +571,15 @@ button.on,
 
 .briefing__who {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   line-height: 1.25;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  letter-spacing: normal;
 }
 
 .briefing__who span {
@@ -493,6 +603,7 @@ button.on,
   place-items: center;
   font-weight: 800;
   font-size: 0.8rem;
+  flex: none;
 }
 
 .avatar--talking {
@@ -514,11 +625,6 @@ button.on,
   grid-template-columns: 1fr 1fr;
   gap: 0.4rem;
   margin-bottom: 0.6rem;
-}
-
-.next-lesson {
-  width: 100%;
-  margin: 0.4rem 0 1rem;
 }
 
 .refchart {
@@ -607,6 +713,10 @@ button.on,
 .copy-form {
   display: flex;
   gap: 0.4rem;
+}
+
+.copy-form .primary {
+  min-width: 6.5rem;
 }
 
 .copy-input {
@@ -739,8 +849,26 @@ button.on,
   text-shadow: var(--glow);
 }
 
-.summary .row {
-  justify-content: center;
+.summary__actions {
+  display: grid;
+  gap: 0.45rem;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.summary__ops {
+  justify-self: center;
+  min-height: 40px;
+  color: var(--dim);
+}
+
+.result {
+  scroll-margin-top: 64px;
+}
+
+.result > .primary {
+  width: 100%;
+  margin-top: 0.6rem;
 }
 
 .target {
@@ -892,21 +1020,31 @@ button.on,
 }
 
 .telemetry__wpm {
-  margin-left: auto;
+  flex: none;
   font-size: 0.7rem;
   color: var(--dim);
 }
 
-.telemetry__row {
+.telemetry__row,
+.telemetry__bufrow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.telemetry__bufrow {
+  align-items: flex-end;
 }
 
 .telemetry__pattern {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
   font-size: 1.5rem;
   letter-spacing: 0.15em;
   min-height: 1.8rem;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .telemetry__last {
@@ -919,6 +1057,8 @@ button.on,
 }
 
 .telemetry__buffer {
+  flex: 1;
+  min-width: 0;
   font-size: 1.15rem;
   letter-spacing: 0.15em;
   min-height: 1.6rem;
@@ -939,7 +1079,7 @@ button.on,
 .pads {
   display: grid;
   gap: 0.45rem;
-  height: max(150px, 26dvh);
+  height: clamp(120px, 25dvh, 220px);
 }
 
 .pads--dual {
@@ -1003,12 +1143,19 @@ button.on,
   width: min(440px, 100%);
   height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   background: var(--bg);
   border-left: 1px solid var(--line);
   padding: calc(env(safe-area-inset-top) + 0.6rem) 0.8rem calc(env(safe-area-inset-bottom) + 2rem);
 }
 
 .drawer__head {
+  position: sticky;
+  top: calc(-1 * (env(safe-area-inset-top) + 0.6rem));
+  z-index: 1;
+  background: var(--bg);
+  padding: 0.3rem 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1020,6 +1167,15 @@ button.on,
   padding: 0.6rem 0;
   display: grid;
   gap: 0.45rem;
+}
+
+.drawer__section > *,
+.voice-row > * {
+  min-width: 0;
+}
+
+.field select {
+  width: 100%;
 }
 
 .drawer__section h4 {
@@ -1046,6 +1202,7 @@ select {
   border-radius: 6px;
   padding: 0.45rem;
   min-height: 40px;
+  max-width: 100%;
 }
 
 .check {
@@ -1089,8 +1246,14 @@ select {
 
 .voice-row__controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.3rem;
   align-items: center;
+}
+
+.voice-row__controls select {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .voice-row__controls input[type='range'] {
@@ -1116,5 +1279,108 @@ select {
 @media (min-width: 700px) {
   .pads {
     height: 200px;
+  }
+}
+
+/* Narrow phones: keep the top bar on one line without horizontal scroll. */
+@media (max-width: 420px) {
+  .brand {
+    letter-spacing: 0.06em;
+    font-size: 0.9rem;
+  }
+
+  .brand small {
+    display: none;
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  .narrow-only {
+    display: inline;
+  }
+
+  .keyer__header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .keyer__header .seg {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  .keyer__sub .chip {
+    min-height: 38px;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .topbar__tools {
+    gap: 0.2rem;
+  }
+
+  .hero__title {
+    font-size: 1.05rem;
+    letter-spacing: 0.1em;
+  }
+
+  .lessons button {
+    padding: 0.5rem 0.6rem;
+    gap: 0.45rem;
+  }
+}
+
+@media (max-width: 340px) {
+  .icon {
+    min-width: 36px;
+  }
+
+  .seg button {
+    font-size: 0.7rem;
+  }
+}
+
+/* Short screens (small phones, landscape): shrink the keyer so the target stays visible. */
+@media (max-height: 720px) {
+  .pads {
+    height: clamp(96px, 20dvh, 160px);
+  }
+
+  .seg button {
+    min-height: 34px;
+    padding: 0.3rem;
+  }
+
+  .keyer__actions button {
+    min-height: 40px;
+    padding: 0.4rem 0.5rem;
+  }
+
+  .telemetry__pattern,
+  .telemetry__last {
+    font-size: 1.25rem;
+  }
+
+  .tabs button {
+    min-height: 38px;
+    padding: 0.4rem;
+  }
+
+  .lesson__nav,
+  .tabs {
+    margin-bottom: 0.45rem;
+  }
+}
+
+@media (max-height: 480px) {
+  .pads {
+    height: 84px;
+  }
+
+  .keyer {
+    position: static;
   }
 }

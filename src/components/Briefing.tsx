@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CHARACTERS, type CharacterId } from '../data/characters';
 import { tts, useTts } from '../tts/TtsManager';
 
@@ -7,10 +7,12 @@ interface Props {
   text: string;
   autoPlay?: boolean;
   title?: string;
+  defaultOpen?: boolean;
 }
 
-export function Briefing({ who, text, autoPlay, title }: Props) {
+export function Briefing({ who, text, autoPlay, title, defaultOpen = true }: Props) {
   const c = CHARACTERS[who];
+  const [open, setOpen] = useState(defaultOpen);
   const { speaking } = useTts();
   const isSpeaking = speaking === who;
 
@@ -25,12 +27,19 @@ export function Briefing({ who, text, autoPlay, title }: Props) {
         <div className={`avatar ${isSpeaking ? 'avatar--talking' : ''}`} aria-hidden="true">
           {c.callsign}
         </div>
-        <div className="briefing__who">
+        <button
+          type="button"
+          className="briefing__who"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label={open ? 'Collapse briefing' : 'Read briefing'}
+        >
           <strong>{c.name}</strong>
           <span>
             {c.role} · {c.station}
+            {open ? '' : ' · ▾ read'}
           </span>
-        </div>
+        </button>
         <button
           type="button"
           className="chip"
@@ -40,8 +49,12 @@ export function Briefing({ who, text, autoPlay, title }: Props) {
           {isSpeaking ? '■ STOP' : '▶ BRIEF'}
         </button>
       </header>
-      {title && <h3 className="briefing__title">{title}</h3>}
-      <p className="briefing__text">{text}</p>
+      {open && (
+        <>
+          {title && <h3 className="briefing__title">{title}</h3>}
+          <p className="briefing__text">{text}</p>
+        </>
+      )}
     </article>
   );
 }

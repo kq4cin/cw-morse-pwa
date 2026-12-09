@@ -6,10 +6,19 @@ import { Practice } from './components/Practice';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { VoiceBadge } from './components/VoiceBadge';
 import { findLesson } from './data/curriculum';
-import { store, useAppState } from './state/store';
+import { isLessonIdUnlocked, store, useAppState } from './state/store';
 import { tts } from './tts/TtsManager';
 
 type View = { name: 'home' } | { name: 'lesson'; id: string } | { name: 'practice' };
+
+function parseHash(hash: string): View {
+  const [route, id] = hash.replace(/^#\/?/, '').split('/');
+  if (route === 'practice') return { name: 'practice' };
+  if (route === 'lesson' && id && findLesson(id) && isLessonIdUnlocked(store.get(), id)) return { name: 'lesson', id };
+  return { name: 'home' };
+}
+
+const viewHash = (v: View) => (v.name === 'lesson' ? `#/lesson/${v.id}` : v.name === 'practice' ? '#/practice' : '#/');
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -18,10 +27,48 @@ interface BeforeInstallPromptEvent extends Event {
 
 export default function App() {
   const settings = useAppState((s) => s.settings);
-  const [view, setView] = useState<View>({ name: 'home' });
+  const [view, setViewState] = useState<View>(() => parseHash(location.hash));
   const [drawer, setDrawer] = useState(false);
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+
+  // Views live in the URL hash so the phone's back button/gesture moves between screens instead
+  // of leaving the app. History stays shallow: home ← one screen (← settings drawer). Hopping
+  // lesson to lesson replaces the entry so a single "back" always returns to the ops board.
+  const setView = (v: View) => {
+    const hash = viewHash(v);
+    if (hash === location.hash) return;
+    if (v.name === 'home') {
+      if (history.state?.screen) history.back();
+      else {
+        history.replaceState(null, '', hash);
+        setViewState(v);
+      }
+      return;
+    }
+    if (view.name === 'home') history.pushState({ screen: true }, '', hash);
+    else history.replaceState(history.state, '', hash);
+    setViewState(v);
+  };
+  const openDrawer = () => {
+    history.pushState({ ...history.state, drawer: true }, '', location.hash || '#/');
+    setDrawer(true);
+  };
+  const closeDrawer = () => {
+    if (history.state?.drawer) history.back();
+    else setDrawer(false);
+  };
+
+  useEffect(() => {
+    const v = parseHash(location.hash);
+    if (viewHash(v) !== location.hash) history.replaceState(history.state, '', viewHash(v));
+    const onPop = () => {
+      setDrawer(!!history.state?.drawer);
+      setViewState(parseHash(location.hash));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -79,7 +126,7 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [view]);
+  }, [view.name, view.name === 'lesson' ? view.id : null]);
 
   const found = view.name === 'lesson' ? findLesson(view.id) : null;
 
@@ -108,7 +155,7 @@ export default function App() {
           >
             {settings.theme === 'red' ? 'NV' : '◐'}
           </button>
-          <button type="button" className="icon" aria-label="Settings" onClick={() => setDrawer(true)}>
+          <button type="button" className="icon" aria-label="Settings" onClick={openDrawer}>
             ☰
           </button>
         </div>
@@ -135,7 +182,11 @@ export default function App() {
 
       <main className="main">
         {view.name === 'home' && (
-          <Home onOpenLesson={(id) => setView({ name: 'lesson', id })} onPractice={() => setView({ name: 'practice' })} />
+          <Home
+            onOpenLesson={(id) => setView({ name: 'lesson', id })}
+            onPractice={() => setView({ name: 'practice' })}
+            onOpenSettings={openDrawer}
+          />
         )}
         {view.name === 'practice' && <Practice onBack={() => setView({ name: 'home' })} />}
         {found && (
@@ -149,7 +200,7 @@ export default function App() {
         )}
       </main>
 
-      {drawer && <SettingsDrawer onClose={() => setDrawer(false)} />}
+      {drawer && <SettingsDrawer onClose={closeDrawer} />}
     </div>
   );
 }
