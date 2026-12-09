@@ -4,6 +4,8 @@ An offline-capable **Progressive Web App** for learning Morse code (CW) on a pho
 Start from zero and work through the full alphabet, numbers, prosigns and Q-codes, then live field missions,
 taking orders from the voices of the BASE-01 radio net.
 
+**▶ Live app:** https://kq4cin.github.io/cw-morse-pwa/ (open on your phone, then *Add to Home Screen*)
+
 ## ✨ Features
 
 - **Two keyer modes**: a single straight key, or two iambic paddles with Mode A/B, element memory and multi-touch squeeze

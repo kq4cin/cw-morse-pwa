@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const TRANSFORMERS_DIST = dirname(require.resolve('@huggingface/transformers'));
 
 export default defineConfig({
+  base: process.env.BASE_PATH ?? '/',
   plugins: [
     react(),
     VitePWA({
