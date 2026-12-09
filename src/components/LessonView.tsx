@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { MODULES, type Lesson, type Module } from '../data/curriculum';
+import { findLesson, type Lesson, type Module } from '../data/curriculum';
 import type { DrillMode } from '../state/store';
-import { useAppState } from '../state/store';
+import { nextUnlockedLessonId, useAppState } from '../state/store';
 import { Briefing } from './Briefing';
 import { CopyDrill } from './CopyDrill';
 import { RefChart } from './RefChart';
+import type { LessonNav } from './RoundSummary';
 import { SendDrill } from './SendDrill';
 
 interface Props {
@@ -16,17 +17,29 @@ interface Props {
 
 export function LessonView({ module, lesson, onBack, onOpenLesson }: Props) {
   const progress = useAppState((s) => s.progress[lesson.id]);
-  const [mode, setMode] = useState<DrillMode>('copy');
+  const nextId = useAppState((s) => nextUnlockedLessonId(s, lesson.id));
+  const [mode, setModeState] = useState<DrillMode>('copy');
+  // The briefing auto-plays once per lesson visit, then stays collapsed so the drill sits higher.
+  const [firstVisit, setFirstVisit] = useState(true);
   const [examToggle, setExamToggle] = useState(false);
   const exam = !!lesson.exam || examToggle;
 
-  const all = MODULES.flatMap((m) => m.lessons);
-  const nextLesson = all[all.findIndex((l) => l.id === lesson.id) + 1];
+  const setMode = (m: DrillMode) => {
+    if (m === mode) return;
+    setFirstVisit(false);
+    setModeState(m);
+  };
+
+  const nextLesson = nextId ? findLesson(nextId)?.lesson : null;
+  const nav: LessonNav = {
+    onBack,
+    next: nextLesson ? { title: nextLesson.title, go: () => onOpenLesson(nextLesson.id) } : null,
+  };
 
   return (
-    <div className="lesson">
+    <div className={`lesson lesson--${mode}`}>
       <div className="lesson__nav">
-        <button type="button" className="chip" onClick={onBack}>
+        <button type="button" className="chip" onClick={onBack} aria-label="Back to ops board">
           ◀ OPS
         </button>
         <div className="lesson__title">
@@ -35,7 +48,10 @@ export function LessonView({ module, lesson, onBack, onOpenLesson }: Props) {
           </span>
           <strong>{lesson.title}</strong>
         </div>
-        <label className={`chip ${exam ? 'on' : ''}`} title="Exam mode locks replay and the reference chart">
+        <label
+          className={`chip ${exam ? 'on' : ''}`}
+          title={lesson.exam ? 'This lesson is always an exam' : 'Exam mode locks replay and the reference chart'}
+        >
           <input
             type="checkbox"
             checked={exam}
@@ -46,9 +62,24 @@ export function LessonView({ module, lesson, onBack, onOpenLesson }: Props) {
         </label>
       </div>
 
+      {progress?.completed && (
+        <div className="cleared">
+          <span className="good">✓ LESSON CLEARED</span>
+          {nextLesson ? (
+            <button type="button" className="chip on" onClick={() => onOpenLesson(nextLesson.id)}>
+              NEXT: {nextLesson.title} ▶
+            </button>
+          ) : (
+            <button type="button" className="chip" onClick={onBack}>
+              ◀ OPS BOARD
+            </button>
+          )}
+        </div>
+      )}
+
       {mode === 'copy' && (
         <>
-          <Briefing who={lesson.speaker} text={lesson.briefing} autoPlay />
+          <Briefing who={lesson.speaker} text={lesson.briefing} autoPlay={firstVisit} defaultOpen={firstVisit} />
           {lesson.newChars.length > 0 && (
             <div className="newchars">
               <span className="dim">NEW THIS LESSON</span>
@@ -68,15 +99,9 @@ export function LessonView({ module, lesson, onBack, onOpenLesson }: Props) {
       </div>
 
       {mode === 'copy' ? (
-        <CopyDrill key={`copy-${lesson.id}`} lesson={lesson} exam={exam} onSwitchToSend={() => setMode('send')} />
+        <CopyDrill key={`copy-${lesson.id}`} lesson={lesson} exam={exam} onSwitchToSend={() => setMode('send')} nav={nav} />
       ) : (
-        <SendDrill key={`send-${lesson.id}`} lesson={lesson} exam={exam} onSwitchToCopy={() => setMode('copy')} />
-      )}
-
-      {progress?.completed && nextLesson && mode === 'copy' && (
-        <button type="button" className="primary next-lesson" onClick={() => onOpenLesson(nextLesson.id)}>
-          LESSON COMPLETE · NEXT: {nextLesson.title} ▶
-        </button>
+        <SendDrill key={`send-${lesson.id}`} lesson={lesson} exam={exam} onSwitchToCopy={() => setMode('copy')} nav={nav} />
       )}
     </div>
   );

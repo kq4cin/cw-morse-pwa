@@ -54,9 +54,11 @@ interface Props {
   keyer: KeyerApi;
   onTransmit: () => void;
   transmitDisabled?: boolean;
+  /** Overrides the TRANSMIT label, e.g. "NEXT ▶" while a scored result is on screen. */
+  transmitLabel?: string;
 }
 
-export function KeyerPanel({ keyer, onTransmit, transmitDisabled }: Props) {
+export function KeyerPanel({ keyer, onTransmit, transmitDisabled, transmitLabel }: Props) {
   const s = useAppState((st) => st.settings);
   const { snapshot, mark, pressed } = keyer;
   const leftPaddle = keyer.sideToPaddle('left');
@@ -71,20 +73,28 @@ export function KeyerPanel({ keyer, onTransmit, transmitDisabled }: Props) {
             className={s.keyerMode === 'straight' ? 'on' : ''}
             onClick={() => store.updateSettings({ keyerMode: 'straight' })}
           >
-            [ STRAIGHT KEY ]
+            <span className="wide-only">[ STRAIGHT KEY ]</span>
+            <span className="narrow-only">STRAIGHT</span>
           </button>
           <button
             type="button"
             className={s.keyerMode === 'iambic' ? 'on' : ''}
             onClick={() => store.updateSettings({ keyerMode: 'iambic' })}
           >
-            [ IAMBIC PADDLES ]
+            <span className="wide-only">[ IAMBIC PADDLES ]</span>
+            <span className="narrow-only">IAMBIC</span>
           </button>
         </div>
         {s.keyerMode === 'iambic' && (
           <div className="keyer__sub">
-            <button type="button" className="chip" onClick={() => store.updateSettings({ paddleSwap: !s.paddleSwap })}>
-              {s.paddleSwap ? '[ DAH LEFT / DIT RIGHT ]' : '[ DIT LEFT / DAH RIGHT ]'}
+            <button
+              type="button"
+              className="chip"
+              onClick={() => store.updateSettings({ paddleSwap: !s.paddleSwap })}
+              aria-label={s.paddleSwap ? 'Dah left, dit right. Tap to swap' : 'Dit left, dah right. Tap to swap'}
+            >
+              <span className="wide-only">{s.paddleSwap ? '[ DAH LEFT / DIT RIGHT ]' : '[ DIT LEFT / DAH RIGHT ]'}</span>
+              <span className="narrow-only">⇄ {s.paddleSwap ? 'DAH' : 'DIT'} L</span>
             </button>
             <button
               type="button"
@@ -92,20 +102,21 @@ export function KeyerPanel({ keyer, onTransmit, transmitDisabled }: Props) {
               onClick={() => store.updateSettings({ iambicMode: s.iambicMode === 'A' ? 'B' : 'A' })}
               title="Iambic squeeze behaviour"
             >
-              IAMBIC {s.iambicMode}
+              <span className="wide-only">IAMBIC </span>
+              <span className="narrow-only">MODE </span>
+              {s.iambicMode}
             </button>
           </div>
         )}
       </div>
 
       <div className="telemetry">
-        <div className="lamps" aria-hidden="true">
-          <span className={`lamp ${mark === '.' ? 'lamp--on' : ''}`}>DIT</span>
-          <span className={`lamp ${mark === '-' ? 'lamp--on' : ''}`}>DAH</span>
-          <span className={`lamp lamp--key ${mark !== null ? 'lamp--on' : ''}`}>TX</span>
-          <span className="telemetry__wpm">{s.keyerWpm} WPM</span>
-        </div>
         <div className="telemetry__row">
+          <div className="lamps" aria-hidden="true">
+            <span className={`lamp ${mark === '.' ? 'lamp--on' : ''}`}>DIT</span>
+            <span className={`lamp ${mark === '-' ? 'lamp--on' : ''}`}>DAH</span>
+            <span className={`lamp lamp--key ${mark !== null ? 'lamp--on' : ''}`}>TX</span>
+          </div>
           <span className="telemetry__pattern" aria-label="Current pattern">
             {prettyPattern(snapshot.pattern) || '\u00a0'}
           </span>
@@ -113,9 +124,12 @@ export function KeyerPanel({ keyer, onTransmit, transmitDisabled }: Props) {
             {snapshot.lastChar ?? '·'}
           </span>
         </div>
-        <div className="telemetry__buffer" aria-live="polite" aria-label="Decoded text">
-          {snapshot.text || <span className="dim">— key to begin —</span>}
-          <span className="cursor">▌</span>
+        <div className="telemetry__bufrow">
+          <div className="telemetry__buffer" aria-live="polite" aria-label="Decoded text">
+            {snapshot.text || <span className="dim">— key to begin —</span>}
+            <span className="cursor">▌</span>
+          </div>
+          <span className="telemetry__wpm">{s.keyerWpm} WPM</span>
         </div>
         <div className="keyer__actions">
           <button type="button" onClick={keyer.clear}>
@@ -125,7 +139,7 @@ export function KeyerPanel({ keyer, onTransmit, transmitDisabled }: Props) {
             ⌫ BKSP
           </button>
           <button type="button" className="primary" onClick={onTransmit} disabled={transmitDisabled}>
-            TRANSMIT ▶
+            {transmitLabel ?? 'TRANSMIT ▶'}
           </button>
         </div>
       </div>
