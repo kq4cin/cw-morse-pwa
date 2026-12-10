@@ -16,8 +16,9 @@ const FEMALE_HINT =
 const MALE_HINT =
   /\b(male|man|david|daniel|alex|fred|george|guy|mark|james|tom|aaron|arthur|rishi|gordon|lee|oliver|ryan|christopher|eric|roger|steffan|andrew|brian|william|liam|thomas|connor|mitchell|prabhat|ravi|evan|nathan|reed|rocko|ralph|albert|junior|grandpa|matthew|joey|justin|kevin|russell|richard|sean)\b/i;
 // Android / ChromeOS Google TTS voice codes (e.g. "en-us-x-iom-local").
-const ANDROID_MALE = /-x-(iol|iom|tpd|gbb|gbd|rjs|aub|aud|end|enm)-/i;
-const ANDROID_FEMALE = /-x-(sfg|iob|iog|tpc|tpf|gba|gbc|gbg|afh|aua|auc|ena|enc|ene|ahp)-/i;
+// Some Android browsers append a gender tag instead (e.g. "en-us-x-iom#male_1-local").
+const ANDROID_MALE = /-x-(iol|iom|tpd|gbb|gbd|rjs|aub|aud|end|enm)-|#male/i;
+const ANDROID_FEMALE = /-x-(sfg|iob|iog|tpc|tpf|gba|gbc|gbg|afh|aua|auc|ena|enc|ene|ahp)-|#female/i;
 // Chrome desktop's "Google US English" is female but has no gendered word in its name.
 const KNOWN_FEMALE = /^Google US English$/i;
 
@@ -26,6 +27,18 @@ export function voiceGender(v: VoiceLike): Gender {
   if (FEMALE_HINT.test(id) || ANDROID_FEMALE.test(id) || KNOWN_FEMALE.test(v.name)) return 'female';
   if (MALE_HINT.test(id) || ANDROID_MALE.test(id)) return 'male';
   return 'unknown';
+}
+
+// Many devices (notably Chrome on Android) only expose ungendered or female voices.
+// Pitching those down is the only way left to make male characters sound male.
+const MALE_PITCH_SHIFT = 0.65;
+const MIN_PITCH = 0.4;
+
+/** Speech pitch for a character, compensating when no voice of the preferred gender was found. */
+export function browserPitch(id: CharacterId, voice: VoiceLike | null | undefined): number {
+  const { pitch, preferGender } = CHARACTERS[id].fallback;
+  if (preferGender !== 'male' || (voice && voiceGender(voice) === 'male')) return pitch;
+  return Math.max(MIN_PITCH, pitch * MALE_PITCH_SHIFT);
 }
 
 /**

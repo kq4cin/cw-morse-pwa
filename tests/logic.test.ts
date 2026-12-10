@@ -9,7 +9,8 @@ import { MORSE, tokenize } from '../src/morse/code';
 import { scoreCopy } from '../src/morse/scoring';
 import { continueLessonId, DEFAULT_SETTINGS, nextUnlockedLessonId, type AppState } from '../src/state/store';
 import { ditMs, farnsworthTiming } from '../src/morse/timing';
-import { assignBrowserVoices, voiceGender } from '../src/tts/browserVoices';
+import { assignBrowserVoices, browserPitch, voiceGender } from '../src/tts/browserVoices';
+import { CHARACTERS } from '../src/data/characters';
 
 // ---- Deterministic virtual clock for setTimeout + performance.now ----
 let now = 0;
@@ -240,5 +241,21 @@ describe('browser voice assignment', () => {
     assert.equal(a.miller?.name, 'Alex');
     assert.equal(a.elena?.name, 'Samantha');
     assert.equal(new Set(Object.values(a)).size, 4);
+  });
+
+  test('recognises Android "#male"/"#female" voice URIs', () => {
+    assert.equal(voiceGender(v('English United States', 'en-us-x-abc#male_2-local')), 'male');
+    assert.equal(voiceGender(v('English United States', 'en-us-x-abc#female_1-local')), 'female');
+  });
+
+  test('male characters are pitched down when only ungendered/female voices exist', () => {
+    const male = v('Microsoft David');
+    const android = v('English United States');
+    for (const id of ['miller', 'vance', 'jackson'] as const) {
+      assert.equal(browserPitch(id, male), CHARACTERS[id].fallback.pitch, id);
+      assert.ok(browserPitch(id, android) < 0.7, id);
+      assert.ok(browserPitch(id, null) < 0.7, id);
+    }
+    assert.equal(browserPitch('elena', android), CHARACTERS.elena.fallback.pitch);
   });
 });
