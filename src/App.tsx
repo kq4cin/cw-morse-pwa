@@ -84,16 +84,12 @@ export default function App() {
     if (settings.voiceMuted) tts.stop();
   }, [settings.toneHz, settings.sidetoneVolume, settings.voiceMuted]);
 
-  // Unlock the AudioContext on the very first user gesture (required on iOS/Android).
+  // Unlock the AudioContext on user gestures (required on iOS/Android). Listeners stay
+  // attached so audio recovers after the output route changes (e.g. car USB/CarPlay) or
+  // an interruption suspends the context.
   useEffect(() => {
     const unlock = () => {
-      void audio.unlock().then(() => {
-        if (audio.isUnlocked) {
-          window.removeEventListener('pointerdown', unlock, true);
-          window.removeEventListener('keydown', unlock, true);
-          window.removeEventListener('touchend', unlock, true);
-        }
-      });
+      void audio.unlock();
     };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);

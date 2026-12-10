@@ -19,6 +19,29 @@ export interface PlaybackHandle {
 
 type Listener = () => void;
 
+/** Builds a short silent 8-bit mono WAV as a blob URL. */
+function silentWavUrl(seconds = 1, sampleRate = 8000): string {
+  const n = Math.floor(seconds * sampleRate);
+  const buf = new ArrayBuffer(44 + n);
+  const v = new DataView(buf);
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF');
+  v.setUint32(4, 36 + n, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  str(36, 'data');
+  v.setUint32(40, n, true);
+  new Uint8Array(buf, 44).fill(128); // 8-bit PCM silence is the midpoint
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private sidetoneBus: GainNode | null = null;
@@ -31,6 +54,7 @@ class AudioEngine {
   private unlocked = false;
   private listeners = new Set<Listener>();
   private activePlayback: PlaybackHandle | null = null;
+  private keepAlive: HTMLAudioElement | null = null;
 
   get isUnlocked() {
     return this.unlocked && this.ctx?.state === 'running';
@@ -70,13 +94,92 @@ class AudioEngine {
     this.liveOsc.connect(this.liveGain).connect(this.sidetoneBus);
     this.liveOsc.start();
 
-    ctx.addEventListener('statechange', () => this.emit());
+    ctx.addEventListener('statechange', () => {
+      if (ctx.state !== 'running') this.unlocked = false;
+      this.emit();
+    });
+
+    // Output route changes (plugging into a car via USB/CarPlay/Android Auto, Bluetooth,
+    // headphones) can suspend or interrupt the context; try to bring it back.
+    const revive = () => {
+      if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+    };
+    navigator.mediaDevices?.addEventListener?.('devicechange', revive);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') revive();
+    });
     return ctx;
   }
 
-  /** Must be called from within a user gesture (first pointer/key event). */
+  /**
+   * Make the page a real media-playback app so car head units carry its audio.
+   * - Android / Android Auto: Chrome never requests audio focus for Web Audio, and Android
+   *   Auto only streams audio from the app holding media focus. A playing <audio> element
+   *   does request focus, but Chrome ignores media shorter than 5 s, hence the long clip.
+   * - iOS / CarPlay: Web Audio defaults to the "ambient" session (muted by the silent
+   *   switch, not routed to the car). Request "playback" (Safari 17+); the media element
+   *   covers older iOS.
+   */
+  private claimPlaybackSession() {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') {
+      try {
+        session.type = 'playback';
+      } catch {
+        /* unsupported */
+      }
+    }
+    if (!this.keepAlive) {
+      const el = new Audio(silentWavUrl(10));
+      el.loop = true;
+      el.preload = 'auto';
+      el.setAttribute('playsinline', '');
+      el.setAttribute('x-webkit-airplay', 'deny');
+      el.addEventListener('pause', () => this.setMediaSessionState('paused'));
+      el.addEventListener('playing', () => this.setMediaSessionState('playing'));
+      this.keepAlive = el;
+      this.initMediaSession();
+    }
+    if (this.keepAlive.paused) this.keepAlive.play().catch(() => {});
+  }
+
+  private initMediaSession() {
+    const ms = navigator.mediaSession;
+    if (!ms || typeof MediaMetadata === 'undefined') return;
+    const base = import.meta.env.BASE_URL;
+    ms.metadata = new MediaMetadata({
+      title: 'CW Morse Trainer',
+      artist: 'Operation Silent Watch',
+      artwork: [
+        { src: `${base}icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+        { src: `${base}icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
+      ],
+    });
+    const resume = () => {
+      void this.keepAlive?.play().catch(() => {});
+      if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+    };
+    const pause = () => {
+      this.stopPlayback();
+      this.keepAlive?.pause();
+    };
+    try {
+      ms.setActionHandler('play', resume);
+      ms.setActionHandler('pause', pause);
+      ms.setActionHandler('stop', pause);
+    } catch {
+      /* action not supported */
+    }
+  }
+
+  private setMediaSessionState(state: MediaSessionPlaybackState) {
+    if (navigator.mediaSession) navigator.mediaSession.playbackState = state;
+  }
+
+  /** Must be called from within a user gesture; safe to call on every gesture. */
   async unlock(): Promise<void> {
     const ctx = this.ensure();
+    this.claimPlaybackSession();
     if (ctx.state !== 'running') {
       try {
         await ctx.resume();
@@ -219,6 +322,8 @@ class AudioEngine {
     this.stopPlayback();
     const ctx = this.ensure();
     if (ctx.state !== 'running') void ctx.resume();
+    // Re-take media focus if another app (e.g. Android Auto navigation) took it.
+    if (this.keepAlive?.paused) this.keepAlive.play().catch(() => {});
 
     const lead = 0.12;
     const start = ctx.currentTime + lead;
@@ -331,6 +436,7 @@ class AudioEngine {
   playPcm(samples: Float32Array, sampleRate: number): { done: Promise<void>; stop: () => void } {
     const ctx = this.ensure();
     if (ctx.state !== 'running') void ctx.resume();
+    if (this.keepAlive?.paused) this.keepAlive.play().catch(() => {});
     const buf = ctx.createBuffer(1, samples.length, sampleRate);
     buf.getChannelData(0).set(samples);
     const src = ctx.createBufferSource();
