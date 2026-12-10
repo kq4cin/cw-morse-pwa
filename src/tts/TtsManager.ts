@@ -34,6 +34,10 @@ class TtsManager {
 
   getState = () => this.state;
 
+  constructor() {
+    this.watchBrowserVoices();
+  }
+
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => {
@@ -132,36 +136,55 @@ class TtsManager {
   private voicesListening = false;
   private browserSeq = 0;
 
-  /** Chrome populates getVoices() asynchronously; wait (briefly) for the list before picking. */
-  private loadBrowserVoices(): Promise<Partial<Record<CharacterId, SpeechSynthesisVoice>>> {
+  /** Call early so Chrome starts loading its (asynchronously populated) voice list. */
+  private watchBrowserVoices(): SpeechSynthesis | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
     const synth = window.speechSynthesis;
     if (!this.voicesListening) {
       this.voicesListening = true;
       synth.addEventListener?.('voiceschanged', () => {
         this.browserVoices = null;
       });
+      synth.getVoices();
     }
-    if (this.browserVoices) return Promise.resolve(this.browserVoices);
-    const build = () => (this.browserVoices = assignBrowserVoices(synth.getVoices()));
-    if (synth.getVoices().length) return Promise.resolve(build());
+    return synth;
+  }
+
+  /** Synchronous lookup; null when the browser hasn't populated its voice list yet. */
+  private currentBrowserVoices(synth: SpeechSynthesis) {
+    if (this.browserVoices) return this.browserVoices;
+    const list = synth.getVoices();
+    return list.length ? (this.browserVoices = assignBrowserVoices(list)) : null;
+  }
+
+  private waitForBrowserVoices(synth: SpeechSynthesis): Promise<Partial<Record<CharacterId, SpeechSynthesisVoice>>> {
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
         synth.removeEventListener?.('voiceschanged', done);
-        resolve(build());
+        resolve(this.currentBrowserVoices(synth) ?? {});
       };
       const timer = setTimeout(done, VOICES_WAIT_MS);
       synth.addEventListener?.('voiceschanged', done);
     });
   }
 
-  private async speakBrowser(who: CharacterId, text: string): Promise<void> {
-    if (!('speechSynthesis' in window)) return;
+  private speakBrowser(who: CharacterId, text: string): Promise<void> {
+    const synth = this.watchBrowserVoices();
+    if (!synth) return Promise.resolve();
     const token = ++this.browserSeq;
     this.set({ speaking: who, engineInUse: 'browser' });
-    const voice = (await this.loadBrowserVoices())[who] ?? null;
-    if (token !== this.browserSeq) return; // stopped or superseded while voices loaded
-    await new Promise<void>((resolve) => {
+    // speak() must run synchronously inside the click handler, or Safari/iOS
+    // drops it for lack of a user gesture — so only defer when voices aren't loaded.
+    const voices = this.currentBrowserVoices(synth);
+    if (voices) return this.utter(synth, who, text, voices[who] ?? null, token);
+    return this.waitForBrowserVoices(synth).then((v) =>
+      token === this.browserSeq ? this.utter(synth, who, text, v[who] ?? null, token) : undefined,
+    );
+  }
+
+  private utter(synth: SpeechSynthesis, who: CharacterId, text: string, voice: SpeechSynthesisVoice | null, token: number) {
+    return new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       const cfg = store.get().settings.voices[who];
       const fb = CHARACTERS[who].fallback;
@@ -171,8 +194,7 @@ class TtsManager {
       u.rate = Math.min(2, Math.max(0.5, cfg.rate));
       u.onend = () => resolve();
       u.onerror = () => resolve();
-      this.set({ speaking: who, engineInUse: 'browser' });
-      window.speechSynthesis.speak(u);
+      synth.speak(u);
     }).then(() => {
       if (token === this.browserSeq && this.activeId === null) this.set({ speaking: null, engineInUse: null });
     });
