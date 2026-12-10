@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { CHARACTERS, type CharacterId } from '../data/characters';
 import { store } from '../state/store';
+import { assignBrowserVoices } from './browserVoices';
 import type { WorkerIn, WorkerOut } from '../workers/kokoro.protocol';
 
 export type KokoroStatus = 'idle' | 'loading' | 'ready' | 'error' | 'unsupported';
@@ -14,8 +15,7 @@ export interface TtsState {
   engineInUse: 'kokoro' | 'browser' | null;
 }
 
-const MALE_HINT = /(male|david|daniel|alex|fred|george|guy|mark|james|tom|aaron|arthur|rishi|gordon|lee|oliver)/i;
-const FEMALE_HINT = /(female|zira|samantha|karen|victoria|susan|kate|moira|tessa|fiona|serena|allison|ava|emma|hazel|libby|sonia|aria|jenny)/i;
+const VOICES_WAIT_MS = 1500;
 const READY_FLAG = 'osw-base01:kokoro-cached';
 
 class TtsManager {
@@ -123,28 +123,50 @@ class TtsManager {
       this.activeId = null;
       this.finish(id);
     }
+    this.browserSeq++;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.set({ speaking: null, engineInUse: null });
   }
 
-  private pickBrowserVoice(who: CharacterId): SpeechSynthesisVoice | null {
-    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en'));
-    if (!voices.length) return null;
-    const want = CHARACTERS[who].fallback.preferGender;
-    const hint = want === 'male' ? MALE_HINT : FEMALE_HINT;
-    const matching = voices.filter((v) => hint.test(v.name));
-    const pool = matching.length ? matching : voices;
-    const order: CharacterId[] = ['miller', 'elena', 'vance', 'jackson'];
-    return pool[order.indexOf(who) % pool.length];
+  private browserVoices: Partial<Record<CharacterId, SpeechSynthesisVoice>> | null = null;
+  private voicesListening = false;
+  private browserSeq = 0;
+
+  /** Chrome populates getVoices() asynchronously; wait (briefly) for the list before picking. */
+  private loadBrowserVoices(): Promise<Partial<Record<CharacterId, SpeechSynthesisVoice>>> {
+    const synth = window.speechSynthesis;
+    if (!this.voicesListening) {
+      this.voicesListening = true;
+      synth.addEventListener?.('voiceschanged', () => {
+        this.browserVoices = null;
+      });
+    }
+    if (this.browserVoices) return Promise.resolve(this.browserVoices);
+    const build = () => (this.browserVoices = assignBrowserVoices(synth.getVoices()));
+    if (synth.getVoices().length) return Promise.resolve(build());
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        synth.removeEventListener?.('voiceschanged', done);
+        resolve(build());
+      };
+      const timer = setTimeout(done, VOICES_WAIT_MS);
+      synth.addEventListener?.('voiceschanged', done);
+    });
   }
 
-  private speakBrowser(who: CharacterId, text: string): Promise<void> {
-    if (!('speechSynthesis' in window)) return Promise.resolve();
-    return new Promise<void>((resolve) => {
+  private async speakBrowser(who: CharacterId, text: string): Promise<void> {
+    if (!('speechSynthesis' in window)) return;
+    const token = ++this.browserSeq;
+    this.set({ speaking: who, engineInUse: 'browser' });
+    const voice = (await this.loadBrowserVoices())[who] ?? null;
+    if (token !== this.browserSeq) return; // stopped or superseded while voices loaded
+    await new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       const cfg = store.get().settings.voices[who];
       const fb = CHARACTERS[who].fallback;
-      u.voice = this.pickBrowserVoice(who);
+      u.voice = voice;
+      if (voice) u.lang = voice.lang;
       u.pitch = fb.pitch;
       u.rate = Math.min(2, Math.max(0.5, cfg.rate));
       u.onend = () => resolve();
@@ -152,7 +174,7 @@ class TtsManager {
       this.set({ speaking: who, engineInUse: 'browser' });
       window.speechSynthesis.speak(u);
     }).then(() => {
-      if (this.activeId === null) this.set({ speaking: null, engineInUse: null });
+      if (token === this.browserSeq && this.activeId === null) this.set({ speaking: null, engineInUse: null });
     });
   }
 

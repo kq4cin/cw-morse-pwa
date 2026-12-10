@@ -9,6 +9,7 @@ import { MORSE, tokenize } from '../src/morse/code';
 import { scoreCopy } from '../src/morse/scoring';
 import { continueLessonId, DEFAULT_SETTINGS, nextUnlockedLessonId, type AppState } from '../src/state/store';
 import { ditMs, farnsworthTiming } from '../src/morse/timing';
+import { assignBrowserVoices, voiceGender } from '../src/tts/browserVoices';
 
 // ---- Deterministic virtual clock for setTimeout + performance.now ----
 let now = 0;
@@ -213,5 +214,31 @@ describe('progression', () => {
     assert.equal(nextUnlockedLessonId(stateWith(['0-1']), '0-1'), '0-2');
     assert.equal(nextUnlockedLessonId(stateWith([], true), '0-1'), '0-2');
     assert.equal(nextUnlockedLessonId(stateWith([], true), ALL_LESSONS.at(-1)!.id), null);
+  });
+});
+
+describe('browser voice assignment', () => {
+  const v = (name: string, voiceURI = name, lang = 'en-US') => ({ name, lang, voiceURI });
+
+  test('"Female" voices are not treated as male', () => {
+    assert.equal(voiceGender(v('Google UK English Female')), 'female');
+    assert.equal(voiceGender(v('Google UK English Male')), 'male');
+    assert.equal(voiceGender(v('Google US English')), 'female');
+    assert.equal(voiceGender(v('English United States', 'en-us-x-iom-local')), 'male');
+  });
+
+  test('characters get distinct, gender-matched voices (Chrome desktop)', () => {
+    const voices = [v('Google US English'), v('Google UK English Female', undefined, 'en-GB'), v('Google UK English Male', undefined, 'en-GB'), v('Microsoft David'), v('Microsoft Mark'), v('Google Deutsch', undefined, 'de-DE')];
+    const a = assignBrowserVoices(voices);
+    assert.equal(voiceGender(a.elena!), 'female');
+    for (const id of ['miller', 'vance', 'jackson'] as const) assert.equal(voiceGender(a[id]!), 'male', id);
+    assert.equal(new Set(Object.values(a)).size, 4);
+  });
+
+  test('falls back to unused voices when gendered ones run out', () => {
+    const a = assignBrowserVoices([v('Samantha'), v('Alex'), v('Voice A'), v('Voice B')]);
+    assert.equal(a.miller?.name, 'Alex');
+    assert.equal(a.elena?.name, 'Samantha');
+    assert.equal(new Set(Object.values(a)).size, 4);
   });
 });
