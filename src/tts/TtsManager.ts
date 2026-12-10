@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { audio } from '../audio/AudioEngine';
-import { CHARACTERS, type CharacterId } from '../data/characters';
+import { type CharacterId } from '../data/characters';
 import { store } from '../state/store';
-import { assignBrowserVoices } from './browserVoices';
+import { assignBrowserVoices, browserPitch } from './browserVoices';
 import type { WorkerIn, WorkerOut } from '../workers/kokoro.protocol';
 
 export type KokoroStatus = 'idle' | 'loading' | 'ready' | 'error' | 'unsupported';
@@ -164,10 +164,9 @@ class TtsManager {
     await new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       const cfg = store.get().settings.voices[who];
-      const fb = CHARACTERS[who].fallback;
       u.voice = voice;
       if (voice) u.lang = voice.lang;
-      u.pitch = fb.pitch;
+      u.pitch = browserPitch(who, voice);
       u.rate = Math.min(2, Math.max(0.5, cfg.rate));
       u.onend = () => resolve();
       u.onerror = () => resolve();
